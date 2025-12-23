@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ads OFF Subscription</title>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+<style>
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:Poppins, sans-serif;
+}
+body{
+  background:linear-gradient(#1c0f3a,#000);
+  color:#fff;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+
+.container{
+  width:100%;
+  max-width:420px;
+  padding:16px;
+}
+
+.card{
+  background:#1f1f2e;
+  border-radius:18px;
+  padding:16px;
+  box-shadow:0 0 20px rgba(0,0,0,.5);
+}
+
+.header{
+  text-align:center;
+  margin-bottom:12px;
+}
+.header h2{
+  font-size:20px;
+  margin-bottom:4px;
+}
+.header p{
+  font-size:13px;
+  color:#bbb;
+}
+
+.qr-box{
+  position:relative;
+  margin:14px 0;
+}
+.qr-box img{
+  width:100%;
+  border-radius:14px;
+}
+.close{
+  position:absolute;
+  top:8px;
+  right:8px;
+  background:#ff5252;
+  width:32px;
+  height:32px;
+  border-radius:50%;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+.upi{
+  text-align:center;
+  font-size:14px;
+  margin-bottom:10px;
+}
+
+select,input,button{
+  width:100%;
+  padding:12px;
+  border-radius:12px;
+  border:none;
+  margin-top:10px;
+  font-size:15px;
+}
+
+input,select{
+  background:#2a2a3d;
+  color:#fff;
+}
+
+button{
+  background:#00e676;
+  color:#000;
+  font-weight:bold;
+}
+
+.note{
+  font-size:12px;
+  color:#aaa;
+  text-align:center;
+  margin-top:8px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <div class="card">
+
+    <div class="header">
+      <h2>Ads OFF Subscription</h2>
+      <p>Remove ads & enjoy smooth gameplay</p>
+    </div>
+
+    <div class="qr-box">
+      <div class="close" onclick="goBack()">✖</div>
+      <img id="qrImg" src="">
+    </div>
+
+    <div class="upi" id="upiText">Loading UPI...</div>
+
+    <select id="plan">
+      <option value="30">1 Month – ₹49</option>
+      <option value="90">3 Months – ₹119</option>
+      <option value="365">1 Year – ₹999</option>
+    </select>
+
+    <input id="utr" placeholder="Enter UTR Number">
+
+    <button onclick="submitRequest()">Submit Request</button>
+
+    <div class="note">
+      Admin approval required. Ads will stop after approval.
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ===== FIREBASE ===== */
+firebase.initializeApp({
+  apiKey: "AIzaSyAb1JMM8OSOIXEKh21Kv44MhNKt5eY0KTs",
+  authDomain: "tic-tac-toe-83797.firebaseapp.com",
+  databaseURL: "https://tic-tac-toe-83797-default-rtdb.firebaseio.com",
+  projectId: "tic-tac-toe-83797"
+});
+const db = firebase.database();
+
+let uid = localStorage.getItem("uid") || ("user_"+Date.now());
+
+/* ===== LOAD PAYMENT DETAILS ===== */
+db.ref("payment").once("value",snap=>{
+  if(snap.exists()){
+    upiText.innerText = "UPI: " + snap.val().upi;
+    qrImg.src = snap.val().qr;
+  }else{
+    upiText.innerText="Payment not configured";
+  }
+});
+
+/* ===== SUBMIT ===== */
+function submitRequest(){
+  if(!utr.value){
+    alert("Please enter UTR number");
+    return;
+  }
+  let days = +plan.value;
+  let price = days==30?49:days==90?119:999;
+
+  db.ref("subscriptions").push({
+    userId: uid,
+    days: days,
+    plan: price,
+    utr: utr.value,
+    status: "pending",
+    time: Date.now()
+  });
+
+  alert("Request submitted. Wait for admin approval.");
+  goBack();
+}
+
+/* ===== BACK ===== */
+function goBack(){
+  window.history.back();
+}
+</script>
+
+</body>
+</html>

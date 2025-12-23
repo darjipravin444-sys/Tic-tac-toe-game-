@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Endless Level Game</title>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Poppins,sans-serif}
+body{background:linear-gradient(#2b1055,#000);color:#fff;overflow:hidden}
+
+/* TOP BAR */
+.top{display:flex;justify-content:space-between;padding:10px 15px}
+.badge{background:#222;padding:6px 12px;border-radius:20px;font-size:12px}
+
+/* SCREENS */
+.screen{display:none;height:100vh}
+#mapScreen{display:block}
+
+/* MAP */
+.map-wrapper{height:calc(100vh - 140px);overflow-y:auto}
+.map{display:flex;flex-direction:column;align-items:center;gap:40px}
+.row{display:flex;gap:40px}
+.row.reverse{flex-direction:row-reverse}
+.level{
+width:70px;height:70px;border-radius:50%;
+background:#444;display:flex;align-items:center;
+justify-content:center;opacity:.4;font-size:20px
+}
+.level.done{background:#fbc02d;color:#000;opacity:1}
+.level.current{background:#00e676;color:#000;opacity:1}
+
+/* PLAY BTN */
+.play-btn{
+position:fixed;bottom:20px;left:50%;
+transform:translateX(-50%);
+background:#ff4081;border:none;
+padding:14px 40px;border-radius:30px;
+font-size:20px;color:#fff
+}
+
+/* GAME */
+#gameScreen{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cell{
+width:80px;height:80px;font-size:48px;
+display:flex;align-items:center;justify-content:center;
+background:rgba(255,255,255,.1);border-radius:14px
+}
+.cell.x{color:#6fdcff}
+.cell.o{color:#ff5252}
+
+/* ADS OVERLAY */
+#adOverlay{
+position:fixed;top:0;left:0;width:100%;height:100%;
+background:rgba(0,0,0,.9);display:none;
+z-index:9999;justify-content:center;align-items:center;
+flex-direction:column;gap:12px
+}
+#adClose{
+position:absolute;top:15px;right:15px;
+background:red;color:#fff;border:none;
+width:36px;height:36px;border-radius:50%;
+font-size:18px;display:none
+}
+.adBox{width:320px;height:50px}
+</style>
+</head>
+
+<body>
+
+<!-- TOP -->
+<div class="top">
+  <div>❤️ Max</div>
+  <div>
+    🪙 <span id="coinText">0</span>
+    <span id="subInfo" class="badge"></span>
+    <button onclick="openSubscribe()">Ads Off</button>
+  </div>
+</div>
+
+<!-- MAP -->
+<div id="mapScreen" class="screen">
+  <div class="map-wrapper"><div class="map" id="map"></div></div>
+  <button class="play-btn" onclick="startGame()">LEVEL <span id="lvl">1</span></button>
+</div>
+
+<!-- GAME -->
+<div id="gameScreen" class="screen">
+  <h2>Level <span id="gameLevel"></span></h2>
+  <div class="board">
+    <div class="cell" data-i="0"></div><div class="cell" data-i="1"></div><div class="cell" data-i="2"></div>
+    <div class="cell" data-i="3"></div><div class="cell" data-i="4"></div><div class="cell" data-i="5"></div>
+    <div class="cell" data-i="6"></div><div class="cell" data-i="7"></div><div class="cell" data-i="8"></div>
+  </div>
+  <h3 id="status">Your Turn</h3>
+</div>
+
+<!-- ADS -->
+<div id="adOverlay">
+  <button id="adClose" onclick="closeAd()">✖</button>
+  <div id="adContainer"></div>
+</div>
+
+<script>
+/* FIREBASE */
+firebase.initializeApp({
+  apiKey:"AIzaSyAb1JMM8OSOIXEKh21Kv44MhNKt5eY0KTs",
+  databaseURL:"https://tic-tac-toe-83797-default-rtdb.firebaseio.com"
+});
+const db=firebase.database();
+
+/* USER */
+let uid=localStorage.getItem("uid");
+if(!uid){uid="u"+Date.now();localStorage.setItem("uid",uid);}
+
+/* DATA */
+let level=+localStorage.getItem("level")||1;
+let coins=+localStorage.getItem("coins")||0;
+coinText.textContent=coins;
+
+/* ADS OFF */
+let adsDisabled=false;
+db.ref("users/"+uid+"/adsOff").on("value",snap=>{
+  if(snap.exists()){
+    let d=snap.val();
+    if(d.expiry>Date.now()){
+      adsDisabled=true;
+      subInfo.textContent="Ads Off till "+new Date(d.expiry).toLocaleDateString();
+    }else{
+      db.ref("users/"+uid+"/adsOff").remove();
+      adsDisabled=false;
+      subInfo.textContent="";
+    }
+  }else{
+    adsDisabled=false;
+    subInfo.textContent="";
+  }
+});
+
+/* MAP */
+function renderMap(){
+ map.innerHTML="";
+ let s=Math.max(1,level-10),e=s+20,r=false;
+ for(let i=s;i<=e;i+=3){
+  let row=document.createElement("div");
+  row.className="row"+(r?" reverse":"");
+  for(let j=0;j<3;j++){
+   let n=i+j;if(n>e)break;
+   let d=document.createElement("div");
+   d.className="level "+(n<level?"done":n==level?"current":"");
+   d.textContent=n;row.appendChild(d);
+  }
+  map.appendChild(row);r=!r;
+ }
+ lvl.textContent=level;
+}
+renderMap();
+
+/* GAME */
+const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+let board,active=true;
+const cells=document.querySelectorAll(".cell");
+
+function startGame(){
+ mapScreen.style.display="none";
+ gameScreen.style.display="flex";
+ gameLevel.textContent=level;
+ board=["","","","","","","","",""];
+ active=true;
+ status.textContent="Your Turn";
+ cells.forEach(c=>{c.textContent="";c.className="cell"});
+}
+
+cells.forEach(c=>c.onclick=()=>{
+ let i=c.dataset.i;
+ if(!active||board[i])return;
+ board[i]="X";draw();
+ if(win("X"))endGame(true);
+ else if(!board.includes(""))endGame(null);
+ else setTimeout(aiMove,300);
+});
+
+function aiMove(){
+ let m=best("O")||best("X")||rand();
+ board[m]="O";draw();
+ if(win("O"))endGame(false);
+ else if(!board.includes(""))endGame(null);
+}
+
+function best(p){
+ for(let w of wins){
+  let l=w.map(i=>board[i]);
+  if(l.filter(v=>v==p).length==2&&l.includes(""))
+   return w[l.indexOf("")];
+ }
+}
+function rand(){
+ let e=[];board.forEach((v,i)=>!v&&e.push(i));
+ return e[Math.floor(Math.random()*e.length)];
+}
+function win(p){return wins.some(w=>w.every(i=>board[i]==p))}
+function draw(){
+ cells.forEach((c,i)=>{
+  c.textContent=board[i];
+  c.className="cell "+(board[i]=="X"?"x":board[i]=="O"?"o":"");
+ });
+}
+
+/* END GAME */
+function endGame(win){
+ active=false;
+ if(win){
+  level++;coins+=10;
+  localStorage.setItem("level",level);
+  localStorage.setItem("coins",coins);
+  coinText.textContent=coins;
+  status.textContent="You Win!";
+ }else if(win===false)status.textContent="You Lose!";
+ else status.textContent="Draw!";
+ showAd();
+}
+
+/* FAST MULTI ADS */
+function showAd(){
+ if(adsDisabled){return goMap();}
+
+ adOverlay.style.display="flex";
+ adContainer.innerHTML="";
+ adClose.style.display="none";
+
+ setTimeout(()=>adClose.style.display="block",1000);
+ setTimeout(()=>closeAd(),8000);
+
+ for(let i=0;i<4;i++){
+  setTimeout(()=>{
+    let box=document.createElement("div");
+    box.className="adBox";
+    let s1=document.createElement("script");
+    s1.innerHTML="atOptions={key:'972aa5933fb8f9823f4654065f62b889',format:'iframe',height:50,width:320,params:{}};";
+    let s2=document.createElement("script");
+    s2.src="https://www.highperformanceformat.com/972aa5933fb8f9823f4654065f62b889/invoke.js";
+    box.appendChild(s1);box.appendChild(s2);
+    adContainer.appendChild(box);
+  },i*500);
+ }
+}
+
+function closeAd(){adOverlay.style.display="none";adContainer.innerHTML="";goMap();}
+function goMap(){gameScreen.style.display="none";mapScreen.style.display="block";renderMap();}
+function openSubscribe(){window.location.href="subscribe.html";}
+</script>
+
+</body>
+</html>
